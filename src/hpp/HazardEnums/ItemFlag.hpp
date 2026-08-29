@@ -1,0 +1,32 @@
+#ifndef HAZARD_ITEMFLAG_HPP
+#define HAZARD_ITEMFLAG_HPP
+
+#include "HazardTypedef.hpp"
+
+typedef int32_t EquipFlagEnum;
+
+struct ItemFlag {
+  enum Value {
+    COLLECTABLE = 0x1,
+    STACKABLE = 0x2,
+    SELLABLE = 0x4,
+    DISCARDABLE = 0x8,
+    CONSUMED_ON_USE = 0x10,
+    EQUIPMENT_INVENTORY = 0x20,
+    QUICK_SLOT = 0x40,
+
+    CATEGORY_MASK = 0x700,
+    CATEGORY_CONSUMABLE = 0x000,
+    CATEGORY_WEAPON = 0x100,
+    CATEGORY_ARMOR = 0x200,
+    CATEGORY_BRACER = 0x300,
+    CATEGORY_BOOTS = 0x400,
+    CATEGORY_ACCESSORY = 0x500,
+    CATEGORY_SHARANT = 0x600,
+    CATEGORY_SPELL = 0x700,
+
+    NOT_EQUIPPABLE_SHIFT = 11,
+  };
+};
+
+#endif
