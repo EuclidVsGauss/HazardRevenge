@@ -1,0 +1,50 @@
+#ifndef HAZARD_USERFLAGENUM_HPP
+#define HAZARD_USERFLAGENUM_HPP
+
+#include "HazardTypedef.hpp"
+
+typedef int32_t UserFlagEnum;
+
+struct UserFlag {
+  enum Value {
+    SIDE_MASK = 0x3,
+    SIDE_NEUTRAL = 0x0,
+    SIDE_ENEMY = 0x1,
+    SIDE_PLAYER = 0x2,
+
+    RETALIATES = 0x4,
+    UNUSED_0x8 = 0x8,
+
+    KIND_MASK = 0x70,
+    KIND_UNIT = 0x00,
+    KIND_PARTY = 0x10,
+    KIND_TALK = 0x20,
+    KIND_OPEN = 0x30,
+    KIND_DOOR = 0x40,
+    KIND_WARP = 0x50,
+
+    SELECTABLE = 0x80,
+    REVEALS_FOG = 0x100,
+    HIDDEN_IN_FOG = 0x200,
+    DROPS_ITEM = 0x400,
+    APPROACH_ADJACENT = 0x800,
+
+    AUTONOMOUS = 0x10000,
+    WAKE_WHEN_VISIBLE = 0x20000,
+
+    AI_TYPE_MASK = 0x1c0000,
+    AI_TYPE_SHIFT = 18,
+    AI_HUNTER = 0x000000,
+    AI_WANDERER = 0x040000,
+    AI_GUARD = 0x080000,
+    AI_CASTER_3 = 0x0c0000,
+    AI_CASTER_4 = 0x100000,
+    AI_CASTER_5 = 0x140000,
+
+    WORLDMAP_CHARACTER = 0x200000,
+    STATUS_IMMUNE = 0x400000,
+    NOT_PUSHABLE = 0x1000000,
+  };
+};
+
+#endif

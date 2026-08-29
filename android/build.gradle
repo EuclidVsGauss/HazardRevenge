@@ -1,0 +1,19 @@
+// Android build of HazardRevenge. Gradle builds the Java side (SDL's activity, copied from
+// SDL 3.2.0's android-project) and runs the top-level CMakeLists.txt for libmain.so.
+// Build: make android (or ./gradlew assembleRelease with ANDROID_HOME and JAVA_HOME set).
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.7.3'
+    }
+}
+
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}

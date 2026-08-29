@@ -1,0 +1,145 @@
+name: Ports
+
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "src/**"
+      - "win2sdl/**"
+      - "cmake/**"
+      - "android/**"
+      - "ios/**"
+      - "CMakeLists.txt"
+      - "Makefile"
+      - ".github/workflows/ports.yml"
+      - ".github/release/**"
+  pull_request:
+    paths:
+      - "src/**"
+      - "win2sdl/**"
+      - "cmake/**"
+      - "android/**"
+      - "ios/**"
+      - "CMakeLists.txt"
+      - "Makefile"
+      - ".github/workflows/ports.yml"
+      - ".github/release/**"
+  workflow_dispatch:
+  workflow_call:
+
+concurrency:
+  group: ${{ github.workflow }}-ports-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  STATIC_SDL: -DSDL_SHARED=OFF -DSDL_STATIC=ON
+
+jobs:
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-22.04
+          - arch: arm64
+            runner: ubuntu-22.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools and SDL's X11/Wayland/audio headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build pkg-config \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxss-dev \
+            libxtst-dev libxkbcommon-dev libwayland-dev libwayland-bin wayland-protocols \
+            libegl-dev libgl-dev libdrm-dev libgbm-dev libasound2-dev libpulse-dev libudev-dev
+      - name: Build
+        run: make linux CMAKE_ARGS="$STATIC_SDL"
+      - name: Package
+        run: |
+          mkdir -p pkg
+          cp build-linux/HazardRevenge .github/release/README.txt pkg/
+          tar -czf HazardRevenge-linux-${{ matrix.arch }}.tar.gz -C pkg .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HazardRevenge-linux-${{ matrix.arch }}
+          path: HazardRevenge-linux-${{ matrix.arch }}.tar.gz
+
+  windows:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install MinGW-w64
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build mingw-w64 zip
+          # The POSIX thread model gives libstdc++ its full threading/filesystem support.
+          sudo update-alternatives --set x86_64-w64-mingw32-gcc /usr/bin/x86_64-w64-mingw32-gcc-posix
+          sudo update-alternatives --set x86_64-w64-mingw32-g++ /usr/bin/x86_64-w64-mingw32-g++-posix
+      - name: Build (SDL3)
+        run: make windows
+      - name: Build (native DirectDraw, compile check)
+        run: make windows-native
+      - name: Package
+        run: |
+          mkdir -p pkg
+          cp build-win/HazardRevenge.exe .github/release/README.txt pkg/
+          (cd pkg && zip -q ../HazardRevenge-windows-x64.zip *)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HazardRevenge-windows-x64
+          path: HazardRevenge-windows-x64.zip
+
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: make macos CMAKE_ARGS="$STATIC_SDL"
+      - name: Package
+        run: |
+          mkdir -p pkg
+          cp build-mac/HazardRevenge .github/release/README.txt pkg/
+          tar -czf HazardRevenge-macos-arm64.tar.gz -C pkg .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HazardRevenge-macos-arm64
+          path: HazardRevenge-macos-arm64.tar.gz
+
+  ios:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          cmake -S . -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_SYSROOT=iphoneos -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 -DHAZARD_BUNDLE_DATA=OFF
+          cmake --build build-ios --config Release -- CODE_SIGNING_ALLOWED=NO
+
+  web:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 7.0.5
+      - name: Build
+        run: |
+          sudo apt-get install -y --no-install-recommends ninja-build
+          make web CMAKE_ARGS="-DHAZARD_BUNDLE_DATA=OFF"
+
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Install NDK and CMake
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" "cmake;4.1.2" > /dev/null
+      - name: Build
+        run: make android ANDROID_JAVA_HOME="$JAVA_HOME" GRADLE_ARGS=-PhazardNoAssets

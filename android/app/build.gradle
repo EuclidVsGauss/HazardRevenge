@@ -1,0 +1,128 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Game data and icon come from the repository's assets/ folder (or -PhazardDataDir=<folder>):
+//   hazard.pak, visual.pak, music.pak    mandatory: packed into the APK, copied to internal storage
+//   hpatch.001, hpatch.002, hazard.sav   optional     on first start (win2sdl/platform/platform_main.cpp)
+//   icon-1024.png                        launcher icon (make icon extracts it from hazard.pak);
+//                                        without it a plain placeholder icon is used
+// Files are picked by name; anything else in the folder is ignored.
+// -PhazardNoAssets builds without the game data (CI): the APK compiles but finds no data at runtime.
+def noAssets = project.hasProperty('hazardNoAssets')
+def repoRoot = rootProject.projectDir.parentFile
+def dataDir = project.hasProperty('hazardDataDir') ? file(project.property('hazardDataDir')) : new File(repoRoot, 'assets')
+def requiredData = ['hazard.pak', 'visual.pak', 'music.pak']
+def optionalData = ['hpatch.001', 'hpatch.002', 'hazard.sav']
+def iconSource = new File(dataDir, 'icon-1024.png')
+
+// Checked while configuring: a Copy task with nothing to copy is skipped, so a check inside the
+// task would never run.
+if (!noAssets) {
+    requiredData.each {
+        if (!new File(dataDir, it).exists()) {
+            throw new GradleException("Missing game data: ${new File(dataDir, it)}. Put it in assets/, " +
+                    "pass -PhazardDataDir=<folder>, or build without it with -PhazardNoAssets")
+        }
+    }
+}
+
+def hazardAssets = layout.buildDirectory.dir('hazardAssets')
+def copyHazardAssets = tasks.register('copyHazardAssets', Copy) {
+    if (!noAssets) {
+        from(dataDir) {
+            include requiredData + optionalData
+        }
+    }
+    into hazardAssets
+}
+
+// Launcher icons in the five standard densities, scaled from icon-1024.png (or a plain dark
+// placeholder when there is none, e.g. in CI without the game data).
+def launcherIcons = layout.buildDirectory.dir('generated/hazardIcons')
+def generateLauncherIcons = tasks.register('generateLauncherIcons') {
+    inputs.property('iconPresent', iconSource.exists())
+    if (iconSource.exists()) {
+        inputs.file(iconSource)
+    }
+    outputs.dir(launcherIcons)
+    doLast {
+        System.setProperty('java.awt.headless', 'true')
+        def source = iconSource.exists() ? javax.imageio.ImageIO.read(iconSource) : null
+        if (source == null) {
+            logger.warn("No ${iconSource}: using a placeholder launcher icon (run make icon to extract the game's)")
+        }
+        ['mdpi': 48, 'hdpi': 72, 'xhdpi': 96, 'xxhdpi': 144, 'xxxhdpi': 192].each { density, size ->
+            def icon = new java.awt.image.BufferedImage(size, size, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+            def graphics = icon.createGraphics()
+            if (source != null) {
+                graphics.drawImage(source.getScaledInstance(size, size, java.awt.Image.SCALE_SMOOTH), 0, 0, null)
+            } else {
+                graphics.setColor(new java.awt.Color(0x20, 0x20, 0x24))
+                graphics.fillRect(0, 0, size, size)
+            }
+            graphics.dispose()
+            def dir = launcherIcons.get().dir("mipmap-${density}").asFile
+            dir.mkdirs()
+            javax.imageio.ImageIO.write(icon, 'png', new File(dir, 'ic_launcher.png'))
+        }
+    }
+}
+
+android {
+    namespace 'com.yourname.hazardrevenge'
+    compileSdk 35
+    ndkVersion '28.2.13676358'
+
+    defaultConfig {
+        applicationId 'com.yourname.hazardrevenge'
+        minSdk 21
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+        externalNativeBuild {
+            cmake {
+                arguments '-DANDROID_STL=c++_static'
+                // arm64 covers current phones and the emulator on Apple Silicon; add 'x86_64'
+                // for an emulator on an Intel Mac.
+                abiFilters 'arm64-v8a'
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            // Signed with the local debug key so the APK can be installed directly (adb install).
+            // debuggable lets `adb shell run-as` read files/debug.log; native code is optimised.
+            signingConfig signingConfigs.debug
+            debuggable true
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path file('../../CMakeLists.txt')
+            version '4.1.2'
+        }
+    }
+
+    sourceSets.main.assets.srcDirs = [hazardAssets]
+    sourceSets.main.res.srcDirs += [launcherIcons]
+
+    androidResources {
+        // The paks are read in full on first start; storing them uncompressed makes that a plain copy.
+        noCompress += ['pak', '001', '002']
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    lint {
+        abortOnError false
+    }
+}
+
+tasks.named('preBuild') { dependsOn copyHazardAssets, generateLauncherIcons }
